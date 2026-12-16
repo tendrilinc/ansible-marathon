@@ -9,8 +9,9 @@
 
 - name: Create HAProxy reload script
   template: src=haproxy_reload.j2 dest={{ haproxy_script_location }}/haproxy_reload
-    owner="root" group="root" mode=0744
+    owner="root" group="root" mode=0700
   when: haproxy_dir.stat.exists
+  no_log: true
 
 - name: Setup cron job for HAProxy
   cron: name="reload marathon haproxy" minute="*/1" job="{{ haproxy_script_location }}/haproxy_reload"
