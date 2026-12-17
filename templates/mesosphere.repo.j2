@@ -1,0 +1,14 @@
+# Managed by Ansible. Packages must be signed by an already imported key (the
+# pinned Mesosphere key); there is deliberately no gpgkey line, so yum cannot
+# fetch and trust a key of its own.
+[mesosphere]
+name=Mesosphere Packages for EL {{ os_version_major }} - $basearch
+baseurl={{ mesosphere_yum_baseurl }}/$basearch/
+enabled=1
+gpgcheck=1
+
+[mesosphere-noarch]
+name=Mesosphere Packages for EL {{ os_version_major }} - noarch
+baseurl={{ mesosphere_yum_baseurl }}/noarch/
+enabled=1
+gpgcheck=1

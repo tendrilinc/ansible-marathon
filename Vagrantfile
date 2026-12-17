@@ -1,6 +1,29 @@
 # -*- mode: ruby -*-
 # vi: set ft=ruby :
 
+# Shell helpers for the CentOS provisioners. Repository release RPMs are not
+# installed from URLs: a signing key is fetched over HTTPS and trusted only if
+# it is exactly one primary key with the pinned full fingerprint, and the
+# repository is defined locally with gpgcheck=1.
+SIGNED_REPO_HELPERS = <<-'SH'
+      CLOUDERA_KEY=F36A89E33CC1BD0F71079007327574EE02A818DD
+      MESOSPHERE_KEY=81026D0004C44CF7EF55ADF8DF7D54CBE56151BF
+      import_key() {
+        k=$(mktemp)
+        curl -fsS -o "$k" "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$1" &&
+        [ "$(gpg --batch --with-colons --with-fingerprint --fixed-list-mode "$k" 2>/dev/null |
+          awk -F: '{ if (p && $1 == "fpr") f = $10; p = 0 } $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }')" = "$1" ] &&
+        rpm --import "$k" || { echo "signing key $1 failed verification" >&2; exit 1; }
+      }
+      # signed_repo FILE ID BASEURL [ID BASEURL ...]
+      signed_repo() {
+        f="/etc/yum.repos.d/$1.repo"; shift; : > "$f"
+        while [ $# -gt 1 ]; do
+          printf '[%s]\nname=%s\nbaseurl=%s\nenabled=1\ngpgcheck=1\n\n' "$1" "$1" "$2" >> "$f"; shift 2
+        done
+      }
+SH
+
 Vagrant.configure("2") do |config|
   config.ssh.forward_agent = true
   config.vm.synced_folder Dir.getwd, "/home/vagrant/roles/ansible-marathon", nfs: true
@@ -33,15 +56,17 @@ Vagrant.configure("2") do |config|
     c.vm.box_url = "https://github.com/2creatives/vagrant-centos/releases/download/v6.5.3/centos65-x86_64-20140116.box"
 
     c.vm.provision "shell" do |s|
-      s.inline = "
+      s.inline = "#{SIGNED_REPO_HELPERS}
       hostname localhost;
       iptables -F;
       service iptables save;
-      rpm -Uvh http://archive.cloudera.com/cdh4/one-click-install/redhat/6/x86_64/cloudera-cdh-4-0.x86_64.rpm;
+      import_key $CLOUDERA_KEY;
+      signed_repo cloudera-cdh4 cloudera-cdh4 'http://archive.cloudera.com/cdh4/redhat/6/x86_64/cdh/4/';
       yum -y install zookeeper;
       zookeeper-server-initialize --myid=1
       zookeeper-server start;
-      rpm -Uvh http://repos.mesosphere.io/el/6/noarch/RPMS/mesosphere-el-repo-6-2.noarch.rpm;
+      import_key $MESOSPHERE_KEY;
+      signed_repo mesosphere mesosphere 'http://repos.mesosphere.com/el/6/$basearch/' mesosphere-noarch 'http://repos.mesosphere.com/el/6/noarch/';
       yum -y install mesos;
       #mesos-init-wrapper master &;
       "
@@ -58,15 +83,17 @@ Vagrant.configure("2") do |config|
     c.vm.network "private_network", ip: "192.168.100.4"
     c.vm.box = "centos/7"
     c.vm.provision "shell" do |s|
-      s.inline = "
+      s.inline = "#{SIGNED_REPO_HELPERS}
       hostname localhost;
       iptables -F;
       service iptables save;
-      rpm -Uvh http://archive.cloudera.com/cdh4/one-click-install/redhat/6/x86_64/cloudera-cdh-4-0.x86_64.rpm;
+      import_key $CLOUDERA_KEY;
+      signed_repo cloudera-cdh4 cloudera-cdh4 'http://archive.cloudera.com/cdh4/redhat/6/x86_64/cdh/4/';
       yum -y install zookeeper;
       zookeeper-server-initialize --myid=1
       zookeeper-server start;
-      rpm -Uvh http://repos.mesosphere.io/el/7/noarch/RPMS/mesosphere-el-repo-7-2.noarch.rpm;
+      import_key $MESOSPHERE_KEY;
+      signed_repo mesosphere mesosphere 'http://repos.mesosphere.com/el/7/$basearch/' mesosphere-noarch 'http://repos.mesosphere.com/el/7/noarch/';
       yum install -y epel-release;
       yum -y install mesos ansible;
       "
