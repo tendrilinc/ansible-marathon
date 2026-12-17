@@ -12,6 +12,11 @@ mesosphere_yum_repo: "http://repos.mesosphere.com/el/{{ os_version_major }}/noar
 
 marathon_hostname: "{{ inventory_hostname }}"
 marathon_port: 8080
+# API access: the play fails unless credentials are set or the listener is
+# bound to loopback. Supply credentials ("user:password") from a vaulted
+# variable; never commit them.
+marathon_http_credentials: ""
+marathon_http_address: ""
 marathon_env_java_opts: '-Xmx512m'
 marathon_env_vars:
   - "JAVA_OPTS={{ marathon_env_java_opts }}"

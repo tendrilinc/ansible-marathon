@@ -7,6 +7,6 @@
   connection: local
   sudo: yes
   roles:
-    - {role: ../../}
+    - {role: ../../, marathon_http_address: "127.0.0.1"}
 
 - include: main.yml

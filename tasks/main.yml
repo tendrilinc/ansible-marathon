@@ -1,6 +1,10 @@
 ---
 - include_vars: "{{ ansible_os_family }}.yml"
 
+- name: Refuse to expose an unauthenticated Marathon API
+  fail: msg="Set marathon_http_credentials (user:password, from a vaulted variable) or bind Marathon to loopback with marathon_http_address (e.g. 127.0.0.1)."
+  when: not marathon_http_credentials and marathon_http_address not in ['127.0.0.1', '::1', 'localhost']
+
 - include: Debian.yml
   when: ansible_os_family == "Debian"
 
