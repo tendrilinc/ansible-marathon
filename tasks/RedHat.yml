@@ -1,6 +1,13 @@
 ---
+- name: Refuse removed mesosphere_yum_repo setting
+  fail: msg="mesosphere_yum_repo (a release RPM URL) is no longer used; set mesosphere_yum_baseurl and, if needed, mesosphere_gpg_key_url instead"
+  when: mesosphere_yum_repo is defined
+
+- name: Import Mesosphere signing key
+  rpm_key: key={{ mesosphere_gpg_key_file }} state=present
+
 - name: Add mesosphere repo
-  yum: name={{ mesosphere_yum_repo }} state=present
+  template: src=mesosphere.repo.j2 dest=/etc/yum.repos.d/mesosphere.repo
 
 - name: Install Marathon
   yum: name={{ marathon_yum_package }} state=present

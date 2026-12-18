@@ -2,16 +2,27 @@
 marathon_playbook_version: "0.3.4"
 marathon_version: "0.8.1"
 
+# Mesosphere package signing key, identified by its full fingerprint. It is
+# fetched over HTTPS and refused unless it is exactly this one key.
+mesosphere_gpg_key_fingerprint: "81026D0004C44CF7EF55ADF8DF7D54CBE56151BF"
+mesosphere_gpg_key_url: "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x{{ mesosphere_gpg_key_fingerprint }}"
+
 # Debian: Mesosphere apt repository URL
 marathon_apt_package: "marathon={{ marathon_version }}-1.*"
 marathon_apt_repo: "deb http://repos.mesosphere.com/{{ansible_distribution|lower}} {{ansible_distribution_release|lower}} main"
 
-# RedHat: Mesosphere yum repository URL
+# RedHat: Mesosphere yum repository URL. The repository definition comes from
+# this role and requires packages signed by the key above.
 marathon_yum_package: "marathon-{{ marathon_version }}"
-mesosphere_yum_repo: "http://repos.mesosphere.com/el/{{ os_version_major }}/noarch/RPMS/{{ mesosphere_releases[os_version_major] }}"
+mesosphere_yum_baseurl: "http://repos.mesosphere.com/el/{{ os_version_major }}"
 
 marathon_hostname: "{{ inventory_hostname }}"
 marathon_port: 8080
+# API access: the play fails unless credentials are set or the listener is
+# bound to loopback. Supply credentials ("user:password") from a vaulted
+# variable; never commit them.
+marathon_http_credentials: ""
+marathon_http_address: ""
 marathon_env_java_opts: '-Xmx512m'
 marathon_env_vars:
   - "JAVA_OPTS={{ marathon_env_java_opts }}"

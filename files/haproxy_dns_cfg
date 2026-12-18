@@ -157,7 +157,13 @@ EOF
 }
 
 function apps {
-  (until curl -sSfLk -m 10 -H 'Accept: text/plain' "${1%/}"/v2/tasks; do [ $# -lt 2 ] && return 1 || shift; done) | while read -r txt
+  # Credentials go to curl as a config on stdin, never on its command line,
+  # so they do not show up in the process list.
+  local auth=""
+  if [[ -n ${MARATHON_CREDENTIALS:-} ]]
+  then auth="header = \"Authorization: Basic $(printf '%s' "$MARATHON_CREDENTIALS" | base64 | tr -d '\n')\""
+  fi
+  (until printf '%s\n' "$auth" | curl -sSfLkg -m 10 -K - -H 'Accept: text/plain' "${1%/}"/v2/tasks; do [ $# -lt 2 ] && return 1 || shift; done) | while read -r txt
   do
     set -- $txt
     if [ $# -lt 2 ]; then
