@@ -2,8 +2,16 @@
 - include_vars: "{{ ansible_os_family }}.yml"
 
 - name: Refuse to expose an unauthenticated Marathon API
-  fail: msg="Set marathon_http_credentials (user:password, from a vaulted variable) or bind Marathon to loopback with marathon_http_address (e.g. 127.0.0.1)."
-  when: not marathon_http_credentials and marathon_http_address not in ['127.0.0.1', '::1', 'localhost']
+  fail: msg="Set marathon_http_credentials (user:password, from a vaulted variable) or bind Marathon to loopback with marathon_http_address (e.g. 127.0.0.1) and no TLS (HTTPS listens on all interfaces)."
+  when: not marathon_http_credentials and (marathon_ssl_keystore_path or marathon_http_address not in ['127.0.0.1', '::1', 'localhost'])
+
+- name: Refuse to send Marathon API credentials over cleartext HTTP
+  fail: msg="marathon_http_credentials would cross the network over plain HTTP. Enable TLS with marathon_ssl_keystore_path and marathon_ssl_keystore_password, bind Marathon to loopback, or accept the risk with marathon_allow_cleartext_credentials set to true."
+  when: marathon_http_credentials and not marathon_ssl_keystore_path and marathon_http_address not in ['127.0.0.1', '::1', 'localhost'] and not (marathon_allow_cleartext_credentials | bool)
+
+- name: Check Marathon TLS settings
+  fail: msg="TLS needs marathon_ssl_keystore_password and Marathon 0.9.0 or later (older releases cannot turn off plain HTTP and forward to the leader over plain HTTP)."
+  when: marathon_ssl_keystore_path and (not marathon_ssl_keystore_password or ((marathon_version | string).split('.')[0] | int == 0 and (marathon_version | string).split('.')[1] | int < 9))
 
 - name: Download Mesosphere signing key
   get_url:

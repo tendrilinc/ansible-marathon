@@ -4,3 +4,6 @@
 {% if marathon_http_credentials %}
 MESOSPHERE_HTTP_CREDENTIALS="{{ marathon_http_credentials }}"
 {% endif %}
+{% if marathon_ssl_keystore_path %}
+MESOSPHERE_KEYSTORE_PASS={{ marathon_ssl_keystore_password }}
+{% endif %}

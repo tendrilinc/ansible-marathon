@@ -24,6 +24,14 @@ marathon_port: 8080
 # variable; never commit them.
 marathon_http_credentials: ""
 marathon_http_address: ""
+# TLS (Marathon 0.9.0 or later): set the path of a JKS keystore already on the
+# host to serve the API over HTTPS only (plain HTTP is turned off and masters
+# forward to the leader over HTTPS). The play fails if credentials would
+# otherwise cross the network in cleartext, unless the opt-out below is set.
+marathon_ssl_keystore_path: ""
+marathon_ssl_keystore_password: ""
+marathon_https_port: 8443
+marathon_allow_cleartext_credentials: false
 marathon_env_java_opts: '-Xmx512m'
 marathon_env_vars:
   - "JAVA_OPTS={{ marathon_env_java_opts }}"

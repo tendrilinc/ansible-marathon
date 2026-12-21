@@ -43,7 +43,33 @@
 - name: Set optional --http_address option
   template: src=http_address.j2 dest=/etc/marathon/conf/http_address
   when: (marathon_http_address or '') != ''
-  
+
+- name: Remove optional TLS options
+  file: path=/etc/marathon/conf/{{ item }} state=absent
+  with_items:
+    - ssl_keystore_path
+    - https_port
+    - "?disable_http"
+  when: marathon_ssl_keystore_path == ""
+
+# The keystore must already be on the host; this fails if it is missing.
+- name: Restrict the Marathon keystore to root
+  file: path={{ marathon_ssl_keystore_path }} owner=root group=root mode=0600
+  when: marathon_ssl_keystore_path != ""
+
+- name: Set optional --ssl_keystore_path option
+  copy: content="{{ marathon_ssl_keystore_path }}" dest=/etc/marathon/conf/ssl_keystore_path
+  when: marathon_ssl_keystore_path != ""
+
+- name: Set optional --https_port option
+  copy: content="{{ marathon_https_port }}" dest=/etc/marathon/conf/https_port
+  when: marathon_ssl_keystore_path != ""
+
+# With TLS, plain HTTP is off and masters forward to the leader over HTTPS.
+- name: Set optional --disable_http option
+  file: path=/etc/marathon/conf/?disable_http state=touch
+  when: marathon_ssl_keystore_path != ""
+
 - name: Upstart check
   stat: path=/etc/init/
   register: etc_init_check
@@ -72,7 +98,7 @@
   with_items: marathon_env_vars
   when: etc_init_check.stat.exists == true
   no_log: true
-  
+
 - name: Upstart Marathon API credentials
   lineinfile:
     dest: /etc/init/marathon.conf
@@ -80,6 +106,19 @@
     insertbefore: 'exec.*'
     line: 'env MESOSPHERE_HTTP_CREDENTIALS="{{ marathon_http_credentials }}"'
     state: "{{ 'present' if marathon_http_credentials else 'absent' }}"
+  when: etc_init_check.stat.exists == true
+  no_log: true
+
+# The keystore password reaches Marathon through its environment, never its
+# command line. The Upstart job and the systemd environment file are made
+# root-only before any secret is written, so it is never in a readable file.
+- name: Upstart keystore password
+  lineinfile:
+    dest: /etc/init/marathon.conf
+    regexp: "^env MESOSPHERE_KEYSTORE_PASS="
+    line: "env MESOSPHERE_KEYSTORE_PASS={{ marathon_ssl_keystore_password }}"
+    insertbefore: "exec.*"
+    state: "{{ 'present' if marathon_ssl_keystore_path else 'absent' }}"
   when: etc_init_check.stat.exists == true
   no_log: true
 
