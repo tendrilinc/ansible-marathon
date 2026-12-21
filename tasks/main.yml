@@ -8,21 +8,35 @@
 - name: Download Mesosphere signing key
   get_url:
     url: "{{ mesosphere_gpg_key_url }}"
-    dest: "{{ mesosphere_gpg_key_file }}"
+    dest: "{{ mesosphere_gpg_key_file }}.download"
     force: yes
     mode: "0644"
 
-# Trust the download only if it holds exactly one primary key and that key has
-# the pinned fingerprint; anything else fails the play before rpm or apt sees it.
-- name: Verify Mesosphere signing key fingerprint
-  shell: >
-    gpg --batch --with-colons --with-fingerprint --fixed-list-mode
-    {{ mesosphere_gpg_key_file }} 2>/dev/null |
-    awk -F: '{ if (p && $1 == "fpr") f = $10; p = 0 }
-    $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }'
+# The download itself is never given to apt or rpm. gpg imports it into a
+# throwaway keyring and exports only the pinned fingerprint from it. That export
+# is installed only if a second fresh keyring, after importing it the way
+# apt-key does, holds exactly one key and that key has the pinned fingerprint.
+# Any gpg error fails the play, and the raw download is always deleted.
+- name: Install verified Mesosphere signing key
+  shell: |
+    set -e
+    umask 077
+    dl={{ (mesosphere_gpg_key_file ~ '.download') | quote }}
+    tmp=$(mktemp -d)
+    trap 'rm -rf "$tmp" "$dl"' EXIT
+    mkdir "$tmp/all" "$tmp/one"
+    gpg --batch --homedir "$tmp/all" --import "$dl"
+    gpg --batch --homedir "$tmp/all" --armor --export-options export-minimal --export {{ mesosphere_gpg_key_fingerprint | quote }} > "$tmp/key.asc"
+    gpg --batch --homedir "$tmp/one" --import "$tmp/key.asc"
+    keys=$(gpg --batch --homedir "$tmp/one" --with-colons --fixed-list-mode --with-fingerprint --list-keys)
+    fpr=$(printf '%s\n' "$keys" | awk -F: '{ if (p && $1 == "fpr") f = $10; p = 0 } $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }')
+    [ "$fpr" = {{ mesosphere_gpg_key_fingerprint | quote }} ]
+    if ! cmp -s "$tmp/key.asc" {{ mesosphere_gpg_key_file | quote }}; then
+      install -m 0644 "$tmp/key.asc" {{ mesosphere_gpg_key_file | quote }}
+      echo changed
+    fi
   register: mesosphere_gpg_key_check
-  changed_when: false
-  failed_when: mesosphere_gpg_key_check.stdout != mesosphere_gpg_key_fingerprint
+  changed_when: "'changed' in mesosphere_gpg_key_check.stdout"
 
 - include: Debian.yml
   when: ansible_os_family == "Debian"
