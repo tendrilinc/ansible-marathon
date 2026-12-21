@@ -36,15 +36,6 @@
 - name: Set --http-port option
   template: src=http_port.j2 dest=/etc/marathon/conf/http_port
 
-- name: Remove optional --http_credentials option
-  file: path=/etc/marathon/conf/http_credentials state=absent
-  when: not marathon_http_credentials
-
-- name: Set optional --http_credentials option
-  template: src=http_credentials.j2 dest=/etc/marathon/conf/http_credentials owner=root group=root mode=0600
-  when: (marathon_http_credentials or '') != ''
-  no_log: true
-
 - name: Remove optional --http_address option
   file: path=/etc/marathon/conf/http_address state=absent
   when: not marathon_http_address
@@ -61,12 +52,49 @@
   stat: path=/usr/lib/systemd/system/
   register: systemd_check
   
+- name: Refuse Marathon API credentials without an environment to pass them in
+  fail: msg="marathon_http_credentials reach Marathon only through an Upstart job (/etc/init) or systemd (/usr/lib/systemd/system); neither was found."
+  when: (marathon_http_credentials or '') != '' and etc_init_check.stat.exists != true and systemd_check.stat.exists != true
+
+- name: Refuse Marathon API credentials that cannot be quoted safely
+  fail: msg="marathon_http_credentials must not contain double quotes, backslashes or line breaks."
+  when: >
+    (marathon_http_credentials or '') != '' and
+    ('"' in marathon_http_credentials or '\\' in marathon_http_credentials or
+    '\n' in marathon_http_credentials or '\r' in marathon_http_credentials)
+
+- name: Restrict the Upstart job file to root, it holds the API credentials
+  file: path=/etc/init/marathon.conf owner=root group=root mode=0600
+  when: etc_init_check.stat.exists == true
+
 - name: Upstart environment variables 
   lineinfile: dest=/etc/init/marathon.conf backup=yes state=present insertbefore='exec.*' line="env {{ item }}"
   with_items: marathon_env_vars
   when: etc_init_check.stat.exists == true
+  no_log: true
   
-- name: systemd environment variables
-  template: src=sysconfig.j2 dest=/etc/sysconfig/marathon 
+- name: Upstart Marathon API credentials
+  lineinfile:
+    dest: /etc/init/marathon.conf
+    regexp: '^env MESOSPHERE_HTTP_CREDENTIALS='
+    insertbefore: 'exec.*'
+    line: 'env MESOSPHERE_HTTP_CREDENTIALS="{{ marathon_http_credentials }}"'
+    state: "{{ 'present' if marathon_http_credentials else 'absent' }}"
+  when: etc_init_check.stat.exists == true
+  no_log: true
+
+- name: Create the systemd environment file root-only, it holds the API credentials
+  file: path=/etc/sysconfig/marathon state=touch owner=root group=root mode=0600
   when: systemd_check.stat.exists == true
+
+- name: systemd environment variables
+  template: src=sysconfig.j2 dest=/etc/sysconfig/marathon owner=root group=root mode=0600
+  when: systemd_check.stat.exists == true
+  no_log: true
+
+# The launcher turns every file in /etc/marathon/conf into a command-line flag,
+# which any local user can read, so the credentials never go there: they reach
+# Marathon as MESOSPHERE_HTTP_CREDENTIALS in its environment (set above).
+- name: Remove --http_credentials option
+  file: path=/etc/marathon/conf/http_credentials state=absent
 

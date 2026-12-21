@@ -16,7 +16,7 @@ See ```defaults/main.yml``` for a full list. The most important settings are:
 * ```zookeeper_hostnames: "localhost:2181"``` The path to Zookeeper which Marathon can use to find the Mesos masters and use as a state store.
 * ```mesos_zookeeper_path: "/mesos"``` The path to Mesos in the Zookeeper cluster
 * ```marathon_zookeeper_path: "/marathon"``` The path to Marathon in the Zookeeper cluster 
-* ```marathon_http_credentials: ""``` Marathon API credentials (`user:password`), written to `/etc/marathon/conf/http_credentials` (root, mode 0600). Supply it from a vaulted variable. Note that the Marathon launcher passes it to the JVM as a command-line flag.
+* ```marathon_http_credentials: ""``` Marathon API credentials (`user:password`), passed to Marathon as `MESOSPHERE_HTTP_CREDENTIALS` in its environment, never as a command-line flag: an `env` line in the Upstart job `/etc/init/marathon.conf` or, under systemd, `/etc/sysconfig/marathon` (both root, mode 0600). Supply it from a vaulted variable; it must not contain double quotes, backslashes or line breaks. A leftover `/etc/marathon/conf/http_credentials` flag file is removed.
 * ```marathon_http_address: ""``` Address the Marathon HTTP listener binds to (e.g. `127.0.0.1`). The play fails unless `marathon_http_credentials` is set or this is `127.0.0.1`, `::1` or `localhost`. Loopback only suits a single master: HA masters proxy API calls to the leader, so use credentials there.
 * ```haproxy_script_location: "/usr/local/bin"``` The path to install the haproxy configuration script. If this is an empty string ```""``` haproxy configuration will be disabled.
 
