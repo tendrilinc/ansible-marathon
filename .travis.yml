@@ -16,10 +16,15 @@ install:
   - "{ echo '[defaults]'; echo 'roles_path = ../'; } >> ansible.cfg"
   
   # Install Mesosphere, marathon needs it. Its signing key is fetched over HTTPS
-  # and trusted only if it is exactly one key with the pinned fingerprint.
+  # and never trusted as downloaded: gpg exports only the pinned fingerprint from
+  # it, and that export is added only if it holds exactly that one key.
   - export MESOSPHERE_KEY=81026D0004C44CF7EF55ADF8DF7D54CBE56151BF
-  - curl -fsS -o mesosphere.asc "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$MESOSPHERE_KEY"
-  - test "$(gpg --batch --with-colons --with-fingerprint --fixed-list-mode mesosphere.asc 2>/dev/null | awk -F ':' '{ if (p && $1 == "fpr") f = $10; p = 0 } $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }')" = "$MESOSPHERE_KEY"
+  - curl -fsS -o mesosphere.download "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$MESOSPHERE_KEY"
+  - mkdir -m 700 "$PWD/gpg-all" "$PWD/gpg-one"
+  - gpg --batch --homedir "$PWD/gpg-all" --import mesosphere.download
+  - gpg --batch --homedir "$PWD/gpg-all" --armor --export-options export-minimal --export "$MESOSPHERE_KEY" > mesosphere.asc
+  - gpg --batch --homedir "$PWD/gpg-one" --import mesosphere.asc
+  - test "$(gpg --batch --homedir "$PWD/gpg-one" --with-colons --fixed-list-mode --with-fingerprint --list-keys | awk -F ':' '{ if (p && $1 == "fpr") f = $10; p = 0 } $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }')" = "$MESOSPHERE_KEY"
   - sudo apt-key add mesosphere.asc
   - sudo sh -c "echo 'deb http://repos.mesosphere.com/$(lsb_release -is | tr '[:upper:]' '[:lower:]') $(lsb_release -cs) main' >> /etc/apt/sources.list.d/mesosphere.list"
   - sudo apt-get update -qq
