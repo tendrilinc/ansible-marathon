@@ -1,4 +1,7 @@
 {% for var in marathon_env_vars %}
 {{ var }}
 {% endfor %}
+{% if marathon_ssl_keystore_path %}
+MESOSPHERE_KEYSTORE_PASS={{ marathon_ssl_keystore_password }}
+{% endif %}
 
