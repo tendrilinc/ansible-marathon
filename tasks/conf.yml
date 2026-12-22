@@ -36,15 +36,6 @@
 - name: Set --http-port option
   template: src=http_port.j2 dest=/etc/marathon/conf/http_port
 
-- name: Remove optional --http_credentials option
-  file: path=/etc/marathon/conf/http_credentials state=absent
-  when: not marathon_http_credentials
-
-- name: Set optional --http_credentials option
-  template: src=http_credentials.j2 dest=/etc/marathon/conf/http_credentials owner=root group=root mode=0600
-  when: (marathon_http_credentials or '') != ''
-  no_log: true
-
 - name: Remove optional --http_address option
   file: path=/etc/marathon/conf/http_address state=absent
   when: not marathon_http_address
@@ -52,7 +43,33 @@
 - name: Set optional --http_address option
   template: src=http_address.j2 dest=/etc/marathon/conf/http_address
   when: (marathon_http_address or '') != ''
-  
+
+- name: Remove optional TLS options
+  file: path=/etc/marathon/conf/{{ item }} state=absent
+  with_items:
+    - ssl_keystore_path
+    - https_port
+    - "?disable_http"
+  when: marathon_ssl_keystore_path == ""
+
+# The keystore must already be on the host; this fails if it is missing.
+- name: Restrict the Marathon keystore to root
+  file: path={{ marathon_ssl_keystore_path }} owner=root group=root mode=0600
+  when: marathon_ssl_keystore_path != ""
+
+- name: Set optional --ssl_keystore_path option
+  copy: content="{{ marathon_ssl_keystore_path }}" dest=/etc/marathon/conf/ssl_keystore_path
+  when: marathon_ssl_keystore_path != ""
+
+- name: Set optional --https_port option
+  copy: content="{{ marathon_https_port }}" dest=/etc/marathon/conf/https_port
+  when: marathon_ssl_keystore_path != ""
+
+# With TLS, plain HTTP is off and masters forward to the leader over HTTPS.
+- name: Set optional --disable_http option
+  file: path=/etc/marathon/conf/?disable_http state=touch
+  when: marathon_ssl_keystore_path != ""
+
 - name: Upstart check
   stat: path=/etc/init/
   register: etc_init_check
@@ -61,12 +78,62 @@
   stat: path=/usr/lib/systemd/system/
   register: systemd_check
   
+- name: Refuse Marathon API credentials without an environment to pass them in
+  fail: msg="marathon_http_credentials reach Marathon only through an Upstart job (/etc/init) or systemd (/usr/lib/systemd/system); neither was found."
+  when: (marathon_http_credentials or '') != '' and etc_init_check.stat.exists != true and systemd_check.stat.exists != true
+
+- name: Refuse Marathon API credentials that cannot be quoted safely
+  fail: msg="marathon_http_credentials must not contain double quotes, backslashes or line breaks."
+  when: >
+    (marathon_http_credentials or '') != '' and
+    ('"' in marathon_http_credentials or '\\' in marathon_http_credentials or
+    '\n' in marathon_http_credentials or '\r' in marathon_http_credentials)
+
+- name: Restrict the Upstart job file to root, it holds the API credentials
+  file: path=/etc/init/marathon.conf owner=root group=root mode=0600
+  when: etc_init_check.stat.exists == true
+
 - name: Upstart environment variables 
   lineinfile: dest=/etc/init/marathon.conf backup=yes state=present insertbefore='exec.*' line="env {{ item }}"
   with_items: marathon_env_vars
   when: etc_init_check.stat.exists == true
-  
-- name: systemd environment variables
-  template: src=sysconfig.j2 dest=/etc/sysconfig/marathon 
+  no_log: true
+
+- name: Upstart Marathon API credentials
+  lineinfile:
+    dest: /etc/init/marathon.conf
+    regexp: '^env MESOSPHERE_HTTP_CREDENTIALS='
+    insertbefore: 'exec.*'
+    line: 'env MESOSPHERE_HTTP_CREDENTIALS="{{ marathon_http_credentials }}"'
+    state: "{{ 'present' if marathon_http_credentials else 'absent' }}"
+  when: etc_init_check.stat.exists == true
+  no_log: true
+
+# The keystore password reaches Marathon through its environment, never its
+# command line. The Upstart job and the systemd environment file are made
+# root-only before any secret is written, so it is never in a readable file.
+- name: Upstart keystore password
+  lineinfile:
+    dest: /etc/init/marathon.conf
+    regexp: "^env MESOSPHERE_KEYSTORE_PASS="
+    line: "env MESOSPHERE_KEYSTORE_PASS={{ marathon_ssl_keystore_password }}"
+    insertbefore: "exec.*"
+    state: "{{ 'present' if marathon_ssl_keystore_path else 'absent' }}"
+  when: etc_init_check.stat.exists == true
+  no_log: true
+
+- name: Create the systemd environment file root-only, it holds the API credentials
+  file: path=/etc/sysconfig/marathon state=touch owner=root group=root mode=0600
   when: systemd_check.stat.exists == true
+
+- name: systemd environment variables
+  template: src=sysconfig.j2 dest=/etc/sysconfig/marathon owner=root group=root mode=0600
+  when: systemd_check.stat.exists == true
+  no_log: true
+
+# The launcher turns every file in /etc/marathon/conf into a command-line flag,
+# which any local user can read, so the credentials never go there: they reach
+# Marathon as MESOSPHERE_HTTP_CREDENTIALS in its environment (set above).
+- name: Remove --http_credentials option
+  file: path=/etc/marathon/conf/http_credentials state=absent
 

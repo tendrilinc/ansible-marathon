@@ -2,18 +2,23 @@
 # vi: set ft=ruby :
 
 # Shell helpers for the CentOS provisioners. Repository release RPMs are not
-# installed from URLs: a signing key is fetched over HTTPS and trusted only if
-# it is exactly one primary key with the pinned full fingerprint, and the
-# repository is defined locally with gpgcheck=1.
+# installed from URLs: a signing key is fetched over HTTPS, gpg exports only the
+# pinned full fingerprint from the download, that export is imported only if it
+# holds exactly that one key, and the repository is defined locally with
+# gpgcheck=1.
 SIGNED_REPO_HELPERS = <<-'SH'
       CLOUDERA_KEY=F36A89E33CC1BD0F71079007327574EE02A818DD
       MESOSPHERE_KEY=81026D0004C44CF7EF55ADF8DF7D54CBE56151BF
       import_key() {
-        k=$(mktemp)
-        curl -fsS -o "$k" "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$1" &&
-        [ "$(gpg --batch --with-colons --with-fingerprint --fixed-list-mode "$k" 2>/dev/null |
+        k=$(mktemp -d) &&
+        mkdir -m 700 "$k/all" "$k/one" &&
+        curl -fsS -o "$k/download" "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x$1" &&
+        gpg --batch --homedir "$k/all" --import "$k/download" &&
+        gpg --batch --homedir "$k/all" --armor --export-options export-minimal --export "$1" > "$k/key.asc" &&
+        gpg --batch --homedir "$k/one" --import "$k/key.asc" &&
+        [ "$(gpg --batch --homedir "$k/one" --with-colons --fixed-list-mode --with-fingerprint --list-keys |
           awk -F: '{ if (p && $1 == "fpr") f = $10; p = 0 } $1 == "pub" { n++; p = 1 } END { if (n == 1) print f }')" = "$1" ] &&
-        rpm --import "$k" || { echo "signing key $1 failed verification" >&2; exit 1; }
+        rpm --import "$k/key.asc" || { echo "signing key $1 failed verification" >&2; exit 1; }
       }
       # signed_repo FILE ID BASEURL [ID BASEURL ...]
       signed_repo() {

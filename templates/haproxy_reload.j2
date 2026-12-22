@@ -1,6 +1,6 @@
 #! /bin/sh
 
-{% set marathon_api_host = marathon_http_address or 'localhost' %}
-{% if marathon_http_credentials %}MARATHON_CREDENTIALS={{ marathon_http_credentials | quote }} {% endif %}{{ haproxy_script_location }}/haproxy_dns_cfg {{ ('[' ~ marathon_api_host ~ ']') if ':' in marathon_api_host else marathon_api_host }}:{{ marathon_port }} > /etc/haproxy/haproxy.cfg
+{% set marathon_api_host = marathon_hostname if marathon_ssl_keystore_path else (marathon_http_address or 'localhost') %}
+{% if marathon_http_credentials %}MARATHON_CREDENTIALS={{ marathon_http_credentials | quote }} {% endif %}{{ haproxy_script_location }}/haproxy_dns_cfg {{ 'https://' if marathon_ssl_keystore_path else '' }}{{ ('[' ~ marathon_api_host ~ ']') if ':' in marathon_api_host else marathon_api_host }}:{{ marathon_https_port if marathon_ssl_keystore_path else marathon_port }} > /etc/haproxy/haproxy.cfg
 
 /etc/init.d/haproxy restart

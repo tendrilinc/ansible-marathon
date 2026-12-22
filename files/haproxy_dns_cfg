@@ -163,7 +163,7 @@ function apps {
   if [[ -n ${MARATHON_CREDENTIALS:-} ]]
   then auth="header = \"Authorization: Basic $(printf '%s' "$MARATHON_CREDENTIALS" | base64 | tr -d '\n')\""
   fi
-  (until printf '%s\n' "$auth" | curl -sSfLkg -m 10 -K - -H 'Accept: text/plain' "${1%/}"/v2/tasks; do [ $# -lt 2 ] && return 1 || shift; done) | while read -r txt
+  (until printf '%s\n' "$auth" | curl -sSfLg -m 10 -K - -H 'Accept: text/plain' "${1%/}"/v2/tasks; do [ $# -lt 2 ] && return 1 || shift; done) | while read -r txt
   do
     set -- $txt
     if [ $# -lt 2 ]; then

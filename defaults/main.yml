@@ -3,7 +3,8 @@ marathon_playbook_version: "0.3.4"
 marathon_version: "0.8.1"
 
 # Mesosphere package signing key, identified by its full fingerprint. It is
-# fetched over HTTPS and refused unless it is exactly this one key.
+# fetched over HTTPS; only this one key, re-exported from the download by gpg,
+# is ever given to apt or rpm, and the play fails if the download lacks it.
 mesosphere_gpg_key_fingerprint: "81026D0004C44CF7EF55ADF8DF7D54CBE56151BF"
 mesosphere_gpg_key_url: "https://keyserver.ubuntu.com/pks/lookup?op=get&options=mr&search=0x{{ mesosphere_gpg_key_fingerprint }}"
 
@@ -23,6 +24,14 @@ marathon_port: 8080
 # variable; never commit them.
 marathon_http_credentials: ""
 marathon_http_address: ""
+# TLS (Marathon 0.9.0 or later): set the path of a JKS keystore already on the
+# host to serve the API over HTTPS only (plain HTTP is turned off and masters
+# forward to the leader over HTTPS). The play fails if credentials would
+# otherwise cross the network in cleartext, unless the opt-out below is set.
+marathon_ssl_keystore_path: ""
+marathon_ssl_keystore_password: ""
+marathon_https_port: 8443
+marathon_allow_cleartext_credentials: false
 marathon_env_java_opts: '-Xmx512m'
 marathon_env_vars:
   - "JAVA_OPTS={{ marathon_env_java_opts }}"
